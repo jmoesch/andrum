@@ -3,14 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<style>
-:root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
-*, *::before, *::after { box-sizing: border-box; }
-body { margin: 0; font: 14px/1.4 system-ui, -apple-system, sans-serif; }
-[hidden] { display: none !important; }
-</style>
 <title>Andrum</title>
 <meta name="theme-color" content="#0e1820">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Andrum">
 <link rel="manifest" href="./manifest.webmanifest">
@@ -65,13 +60,19 @@ body { margin: 0; font: 14px/1.4 system-ui, -apple-system, sans-serif; }
   --display: "Literata", Georgia, "Times New Roman", serif;
   --body: "Figtree", -apple-system, "Segoe UI", sans-serif;
   color-scheme: dark;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { height: 100%; }
 body {
+  margin: 0;
   background: var(--bg);
   color: var(--fg);
   font-family: var(--body);
   font-size: 15px;
+  line-height: 1.4;
   -webkit-tap-highlight-color: transparent;
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
@@ -84,7 +85,6 @@ body {
   flex-direction: column;
   gap: 20px;
   padding-block: 20px 28px;
-  box-sizing: border-box;
 }
 header { display: flex; justify-content: space-between; align-items: baseline; }
 h1 {
@@ -94,7 +94,6 @@ h1 {
   font-size: 1.5rem;
   margin: 0;
 }
-
 
 /* Breathing disc */
 .stage {
@@ -128,6 +127,7 @@ h1 {
 }
 .count {
   font-family: var(--display);
+  font-style: italic;
   font-weight: 300;
   font-size: 3.4rem;
   line-height: 1;
@@ -158,35 +158,39 @@ h1 {
 }
 .seg button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 .seg button:disabled { opacity: 0.4; cursor: default; }
-.seg small { display: block; font-weight: 400; font-size: 0.7rem; opacity: 0.75; margin-top: 2px; }
 
 .vol { display: flex; align-items: center; gap: 12px; }
 .vol input { flex: 1; accent-color: var(--in); }
-.vol button {
+.pill-btn {
+  justify-self: start;
   border: 1px solid var(--line); background: transparent; color: var(--fg);
   border-radius: 999px; padding: 7px 12px; font: 500 0.8rem var(--body); cursor: pointer; white-space: nowrap;
 }
+.pill-btn:disabled { opacity: 0.4; cursor: default; }
+
+.check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.check input { accent-color: var(--in); }
 
 .actions { display: flex; gap: 10px; margin-top: 4px; }
 .primary, .secondary {
   padding: 16px; border-radius: 999px; font: 600 1rem var(--body); cursor: pointer; border: 0;
 }
 .primary { flex: 1; background: var(--in); color: var(--bg); }
+.primary:disabled { opacity: 0.5; cursor: default; }
 .secondary { background: var(--bg-2); color: var(--fg); border: 1px solid var(--line); padding-inline: 22px; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outline-offset: 2px; }
 
 .hint:empty { display: none; }
 .hint { color: var(--muted); font-size: 0.8rem; line-height: 1.5; margin: 0; }
 
-.app.in-session { min-height: calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+.app.in-session { min-height: calc(100svh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
 .in-session .stage { max-width: min(100%, 54svh); margin-block: auto; }
 .in-session.details-open .stage { max-width: min(100%, 42svh); }
 .stage-toggle { position: absolute; inset: 0; border: 0; background: transparent; border-radius: 50%; cursor: pointer; }
-.in-session #timeGroup, .in-session #test, .in-session #mixGroup > label { display: none; }
-.in-session #mixGroup:has(.hint:empty):has(#retryWake[hidden]) { display: none; }
+.in-session #timeGroup, .in-session #test, .in-session #mixGroup > label, .in-session .mix-hint { display: none; }
+.in-session #mixGroup:has(#wakeStatus:empty):has(#retryWake[hidden]) { display: none; }
 .in-session:not(.details-open) #volumeGroup { display: none; }
 </style>
-
 </head>
 <body>
 <div class="app">
@@ -194,11 +198,11 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outlin
     <h1>Andrum</h1>
   </header>
 
-  <div class="stage" aria-live="polite">
+  <div class="stage">
     <div class="guide"></div>
     <div class="disc" id="disc"></div>
     <div class="readout">
-      <div class="phase" id="phase">Redo</div>
+      <div class="phase" id="phase" aria-live="polite">Redo</div>
       <div class="count" id="count">10:00</div>
     </div>
     <button type="button" class="stage-toggle" id="detailsToggle" aria-label="Visa eller dölj volym" aria-controls="volumeGroup" aria-expanded="false" hidden></button>
@@ -225,13 +229,14 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outlin
       <label class="label" for="vol">Klockvolym · <output id="volumeValue" for="vol">70 %</output></label>
       <div class="vol">
         <input type="range" id="vol" min="0" max="1" step="0.05" value="0.7">
-        <button type="button" id="test">Provlyssna</button>
+        <button type="button" class="pill-btn" id="test">Provlyssna</button>
       </div>
     </div>
     <div class="group" id="mixGroup" hidden>
-      <label><input type="checkbox" id="mix"> Bakgrundsmusik</label>
+      <label class="check"><input type="checkbox" id="mix"> Bakgrundsmusik</label>
+      <p class="hint mix-hint">Låter annan musik fortsätta spela. Följer telefonens tysta läge och håller skärmen vaken under passet.</p>
       <p class="hint" id="wakeStatus" role="status"></p>
-      <button type="button" id="retryWake" hidden>Försök igen</button>
+      <button type="button" class="pill-btn" id="retryWake" hidden>Försök igen</button>
     </div>
     <div class="actions">
       <button type="button" class="primary" id="start">Starta</button>
@@ -244,7 +249,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outlin
 (() => {
   const $ = id => document.getElementById(id);
   const disc = $('disc'), phaseEl = $('phase'), countEl = $('count');
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
+  let reduced = motionQuery.matches;
 
   const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
@@ -252,7 +258,10 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outlin
   };
 
   const pattern = Object.freeze({ in: 4, out: 6 });
+  const validMinutes = [...document.querySelectorAll('#times button')].map(b => +b.dataset.min);
   let minutes = store.get('minutes', 10);
+  if (!validMinutes.includes(minutes)) minutes = 10;
+
   let volume = store.get('volume', 0.7);
   volume = Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 0.7;
   $('vol').value = volume;
@@ -261,16 +270,18 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outlin
   // The whole session is rendered to one audio file and played through an
   // ordinary <audio> element. iPhone keeps that playing with the screen locked
   // (Web Audio and timers stop there), and the file's own clock keeps the
-  // 4–6 rhythm exact.
+  // 4-6 rhythm exact.
   const SR = 22050;
   const LEAD = 0.3;                // seconds of silence before the first bell
 
   let R = null;                    // rendered bell sounds: { in, out, end }
+  let loadFailed = false;
   let state = 'idle';              // idle | running | paused | done
   let cycles = 0, raf = 0, sessionUrl = null, previewUrl = null;
   const player = new Audio();
   const previewer = new Audio();
   player.preload = previewer.preload = 'auto';
+
   let mixAvailable = false;
   try {
     if (navigator.audioSession) {
@@ -286,14 +297,12 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outlin
     player.pause();
     navigator.audioSession.type = $('mix').checked ? 'ambient' : 'playback';
     store.set('mixMusic', $('mix').checked);
-    keepAwake = $('mix').checked;
     syncWakeLock();
   });
 
-  let keepAwake = $('mix').checked;
   let wakeLock = null;
   let wakePending = false;
-  const needsWakeLock = () => keepAwake && $('mix').checked &&
+  const needsWakeLock = () => state === 'running' && $('mix').checked &&
     document.visibilityState === 'visible';
 
   async function syncWakeLock() {
@@ -317,7 +326,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outlin
     try {
       const lock = await navigator.wakeLock.request('screen');
       if (!needsWakeLock()) {
-        await lock.release();
+        await lock.release().catch(() => {});
         return;
       }
       wakeLock = lock;
@@ -325,13 +334,12 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outlin
       lock.addEventListener('release', () => {
         if (wakeLock !== lock) return;
         wakeLock = null;
-        status.textContent = needsWakeLock()
-          ? 'Skärmen kan släckas.'
-          : '';
+        status.textContent = needsWakeLock() ? 'Skärmen kan släckas.' : '';
         $('retryWake').hidden = !needsWakeLock();
       });
       $('retryWake').hidden = true;
     } catch {
+      if (!needsWakeLock()) return;
       status.textContent = 'Kunde inte hålla skärmen vaken.';
       $('retryWake').hidden = false;
     } finally {
@@ -341,31 +349,69 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outlin
   $('retryWake').addEventListener('click', syncWakeLock);
   document.addEventListener('visibilitychange', syncWakeLock);
   window.addEventListener('pageshow', syncWakeLock);
-  syncWakeLock();
 
   // Encode the level in the audio itself. A volume property's readback
   // cannot establish that the device actually applies it to playback.
   const audioScale = () => levelFor(pattern) * volume;
-  let replacingAudio = false;
+  const replacing = new WeakMap();
+  let frozenTime = null;
+  let ctSeen = -1, ctAt = 0, lastMediaTime = 0;
 
-  function replaceAudio(audio, nextUrl, position, resume) {
-    replacingAudio = true;
-    audio.src = nextUrl;
-    const seek = () => {
-      if (audio.src !== nextUrl) return;
-      try { audio.currentTime = position; } catch {}
-      replacingAudio = false;
-    };
-    if (audio.readyState >= 1) seek();
-    else audio.addEventListener('loadedmetadata', seek, { once: true });
-    if (resume) audio.play().catch(() => {
-      replacingAudio = false;
-      if (audio === player && audio.src === nextUrl && state === 'running') {
-        state = 'paused';
-        phaseEl.textContent = 'Paus';
-        render();
+  function replaceAudio(audio, nextUrl, oldUrl, position, resume) {
+    const token = {};
+    replacing.set(audio, token);
+    if (audio === player) frozenTime = position;
+
+    const done = () => {
+      if (oldUrl) { URL.revokeObjectURL(oldUrl); oldUrl = null; }
+      if (replacing.get(audio) !== token) return;
+      replacing.delete(audio);
+      if (audio === player) {
+        frozenTime = null;
+        ctSeen = -1;
+        lastMediaTime = position;
       }
-    });
+    };
+
+    const seek = () => {
+      if (replacing.get(audio) !== token) {
+        if (oldUrl) { URL.revokeObjectURL(oldUrl); oldUrl = null; }
+        return;
+      }
+      try { audio.currentTime = position; } catch {}
+      done();
+    };
+
+    const onError = () => {
+      audio.removeEventListener('loadedmetadata', seek);
+      done();
+    };
+
+    audio.addEventListener('loadedmetadata', seek, { once: true });
+    audio.addEventListener('error', onError, { once: true });
+    audio.src = nextUrl;
+
+    if (audio.readyState >= 1) {
+      audio.removeEventListener('loadedmetadata', seek);
+      audio.removeEventListener('error', onError);
+      seek();
+    }
+
+    if (resume) {
+      const p = audio.play();
+      if (p && p.catch) p.catch(() => {
+        audio.removeEventListener('loadedmetadata', seek);
+        audio.removeEventListener('error', onError);
+        done();
+        if (audio === player && state === 'running') {
+          state = 'paused';
+          cancelAnimationFrame(raf);
+          syncWakeLock();
+          render();
+          phaseEl.textContent = 'Paus';
+        }
+      });
+    }
   }
 
   const fmt = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -379,7 +425,13 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outlin
       const response = await fetch('./sounds/' + name + '.wav');
       if (!response.ok) throw new Error('Missing recording: ' + name);
       const audio = await decoder.decodeAudioData(await response.arrayBuffer());
-      return audio.getChannelData(0);
+      if (audio.numberOfChannels === 1) return audio.getChannelData(0);
+      const mono = new Float32Array(audio.length);
+      for (let ch = 0; ch < audio.numberOfChannels; ch++) {
+        const data = audio.getChannelData(ch);
+        for (let i = 0; i < audio.length; i++) mono[i] += data[i] / audio.numberOfChannels;
+      }
+      return mono;
     }
     const [inhale, exhale] = await Promise.all([loadStrike('in'), loadStrike('out')]);
     const ending = new Float32Array(Math.max(inhale.length, Math.round(2.4 * SR) + exhale.length));
@@ -430,7 +482,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outlin
     const out = new Int16Array(ab, 44, n);
     mixBlocks(events, n, (b, s, len) => {
       for (let i = 0; i < len; i++) {
-        let v = b[i] * scale;
+        const v = b[i] * scale;
         out[s + i] = (v > 1 ? 1 : v < -1 ? -1 : v) * 32767;
       }
     });
@@ -453,6 +505,15 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outlin
     detailsToggle.setAttribute('aria-expanded', String(expanded));
   });
 
+  function restScale() {
+    return reduced ? 'scale(0.8)' : 'scale(0.5)';
+  }
+
+  motionQuery.addEventListener('change', e => {
+    reduced = e.matches;
+    if (state !== 'running') disc.style.transform = restScale();
+  });
+
   function render() {
     document.querySelectorAll('#times button').forEach(b =>
       b.setAttribute('aria-pressed', +b.dataset.min === minutes));
@@ -467,7 +528,11 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outlin
     $('mix').disabled = locked;
     $('test').disabled = locked || !R;
     $('start').disabled = !R;
-    $('start').textContent = !R ? 'Förbereder ljud…' : state === 'running' ? 'Paus' : state === 'paused' ? 'Fortsätt' : state === 'done' ? 'Starta igen' : 'Starta';
+    $('start').textContent = loadFailed
+      ? 'Ljud saknas'
+      : !R
+        ? 'Förbereder ljud…'
+        : state === 'running' ? 'Paus' : state === 'paused' ? 'Fortsätt' : state === 'done' ? 'Starta igen' : 'Starta';
     $('stop').hidden = !locked;
     if (state === 'idle') {
       phaseEl.textContent = 'Redo';
@@ -476,16 +541,24 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outlin
       $('remaining').textContent = fmt(minutes * 60) + ' kvar';
       $('bar').style.width = '0%';
       disc.style.setProperty('--c', 'var(--out)');
-      disc.style.transform = 'scale(0.5)';
+      disc.style.transform = restScale();
     }
   }
 
   // Smooth the player's clock between its updates so the circle moves evenly.
-  let ctSeen = -1, ctAt = 0;
   function mediaTime() {
+    if (frozenTime !== null) return frozenTime;
     const ct = player.currentTime, t = performance.now() / 1000;
-    if (ct !== ctSeen) { ctSeen = ct; ctAt = t; return ct; }
-    return player.paused ? ct : ct + Math.min(0.3, t - ctAt);
+    let raw;
+    if (ct !== ctSeen) {
+      ctSeen = ct;
+      ctAt = t;
+      raw = ct;
+    } else {
+      raw = player.paused ? ct : ct + Math.min(0.3, t - ctAt);
+    }
+    if (raw > lastMediaTime || raw < lastMediaTime - 0.5) lastMediaTime = raw;
+    return lastMediaTime;
   }
 
   function frame() {
@@ -501,7 +574,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outlin
     disc.style.transform = reduced ? 'scale(0.8)' : `scale(${s.toFixed(4)})`;
     disc.style.setProperty('--c', inhale ? 'var(--in)' : 'var(--out)');
     phaseEl.textContent = inhale ? 'Andas in' : 'Andas ut';
-    countEl.textContent = Math.ceil((inhale ? pattern.in - c : cyc - c) - 0.001);
+    countEl.textContent = Math.max(1, Math.ceil((inhale ? pattern.in - c : cyc - c) - 0.001));
     $('elapsed').textContent = fmt(e);
     $('remaining').textContent = fmt(total - e) + ' kvar';
     $('bar').style.width = (100 * e / total).toFixed(2) + '%';
@@ -525,65 +598,81 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outlin
       });
     } catch {}
     const on = (a, fn) => { try { navigator.mediaSession.setActionHandler(a, fn); } catch {} };
-    on('play', () => player.play());
+    on('play', () => player.play().catch(() => {}));
     on('pause', () => player.pause());
     on('stop', stop);
   }
 
   function start() {
     if (!R) return;
-    keepAwake = $('mix').checked;
-    syncWakeLock();
     previewer.pause();
     cycles = Math.ceil(minutes * 60 / cycleLen());
     if (sessionUrl) URL.revokeObjectURL(sessionUrl);
     sessionUrl = sessionUrlFor();
     player.src = sessionUrl;
+    frozenTime = null;
     ctSeen = -1;
+    lastMediaTime = 0;
     state = 'running';
+    syncWakeLock();
     setMediaSession();
     const p = player.play();
-    if (p && p.catch) p.catch(() => { state = 'idle'; keepAwake = false; syncWakeLock(); render(); phaseEl.textContent = 'Tryck på Starta'; });
+    if (p && p.catch) p.catch(() => {
+      state = 'idle';
+      cancelAnimationFrame(raf);
+      syncWakeLock();
+      render();
+      phaseEl.textContent = 'Tryck på Starta';
+    });
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(frame);
     render();
   }
 
   function finish() {
-    keepAwake = false;
-    syncWakeLock();
     state = 'done';
+    syncWakeLock();
     cancelAnimationFrame(raf);
     phaseEl.textContent = 'Klart';
     countEl.textContent = fmt(cycles * cycleLen());
     $('elapsed').textContent = fmt(cycles * cycleLen());
     $('bar').style.width = '100%';
     $('remaining').textContent = '0:00 kvar';
-    disc.style.transform = 'scale(0.5)';
+    disc.style.transform = restScale();
     render();
   }
 
   function stop() {
-    keepAwake = false;
-    syncWakeLock();
     state = 'idle';
+    syncWakeLock();
     cancelAnimationFrame(raf);
+    frozenTime = null;
+    ctSeen = -1;
+    lastMediaTime = 0;
     player.pause();
     try { player.currentTime = 0; } catch {}
+    player.removeAttribute('src');
+    player.load();
+    if (sessionUrl) { URL.revokeObjectURL(sessionUrl); sessionUrl = null; }
     render();
   }
 
   player.addEventListener('pause', () => {
-    if (state !== 'running' || !player.paused || replacingAudio) return;
+    if (state !== 'running' || !player.paused || replacing.has(player)) return;
     if (player.ended || player.currentTime - LEAD >= cycles * cycleLen()) { finish(); return; }
     state = 'paused';
+    syncWakeLock();
     cancelAnimationFrame(raf);
     render();
     phaseEl.textContent = 'Paus';
   });
   player.addEventListener('play', () => {
     if (state !== 'paused') return;
+    ctSeen = -1;
+    lastMediaTime = player.currentTime;
     state = 'running';
+    syncWakeLock();
+    cancelAnimationFrame(raf);
     raf = requestAnimationFrame(frame);
     render();
   });
@@ -603,7 +692,10 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outlin
     const b = e.target.closest('button'); if (!b || b.disabled) return;
     minutes = +b.dataset.min;
     store.set('minutes', minutes);
-    if (state === 'done') state = 'idle';
+    if (state === 'done') {
+      player.pause();
+      state = 'idle';
+    }
     render();
   });
   $('vol').addEventListener('input', e => {
@@ -616,9 +708,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outlin
       const nextUrl = sessionUrlFor();
       const oldUrl = sessionUrl;
       sessionUrl = nextUrl;
-      replaceAudio(player, nextUrl, player.currentTime, state === 'running');
-      ctSeen = -1;
-      if (oldUrl) URL.revokeObjectURL(oldUrl);
+      replaceAudio(player, nextUrl, oldUrl, player.currentTime, state === 'running');
     } else if (!previewer.paused && !previewer.ended) {
       const position = previewer.currentTime;
       const oldUrl = previewUrl;
@@ -627,20 +717,23 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outlin
         { start: Math.round((0.05 + pattern.in) * SR), buf: R.out }
       ];
       previewUrl = toWavUrl(evs, evs[1].start + R.out.length, audioScale());
-      replaceAudio(previewer, previewUrl, position, true);
-      if (oldUrl) URL.revokeObjectURL(oldUrl);
+      replaceAudio(previewer, previewUrl, oldUrl, position, true);
     }
   });
   $('test').addEventListener('click', preview);
   $('start').addEventListener('click', () => {
     if (state === 'running') player.pause();
-    else if (state === 'paused') player.play();
+    else if (state === 'paused') player.play().catch(() => {});
     else start();
   });
   $('stop').addEventListener('click', stop);
 
   render();
-  loadBells().then(render, () => { phaseEl.textContent = 'Ljudet kunde inte laddas'; });
+  loadBells().then(render, () => {
+    loadFailed = true;
+    render();
+    phaseEl.textContent = 'Ljudet kunde inte laddas';
+  });
 })();
 </script>
 
