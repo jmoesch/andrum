@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="sv">
+<html data-version="1.4.8" lang="sv">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -233,11 +233,12 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outlin
       </div>
     </div>
     <div class="group" id="mixGroup" hidden>
-      <label class="check"><input type="checkbox" id="mix"> Bakgrundsmusik</label>
-      <p class="hint mix-hint">Låter annan musik fortsätta spela. Följer telefonens tysta läge och håller skärmen vaken under passet.</p>
+      <label class="check"><input type="checkbox" id="mix"> Spela med annan musik</label>
+      <p class="hint mix-hint">Starta musiken i en annan app. På iPhone behöver du stänga av tyst läge och låta skärmen vara på för att höra klockorna. Tryck på Provlyssna för att testa.</p>
       <p class="hint" id="wakeStatus" role="status"></p>
       <button type="button" class="pill-btn" id="retryWake" hidden>Försök igen</button>
     </div>
+    <p class="hint" id="soundStatus" role="status"></p>
     <div class="actions">
       <button type="button" class="primary" id="start">Starta</button>
       <button type="button" class="secondary" id="stop" hidden>Avsluta</button>
@@ -282,21 +283,57 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outlin
   const previewer = new Audio();
   player.preload = previewer.preload = 'auto';
 
-  let mixAvailable = false;
-  try {
-    if (navigator.audioSession) {
-      navigator.audioSession.type = 'ambient';
-      mixAvailable = navigator.audioSession.type === 'ambient';
-      $('mix').checked = mixAvailable && store.get('mixMusic', false) === true;
-      navigator.audioSession.type = $('mix').checked ? 'ambient' : 'playback';
+  const mix = $('mix'), soundStatus = $('soundStatus');
+  let session = null;
+  try { session = navigator.audioSession; } catch {}
+  mix.checked = !!session && store.get('mixMusic', false) === true;
+  $('mixGroup').hidden = !session;
+
+  function selectMode() {
+    if (!session) return true;
+    const mode = mix.checked ? 'ambient' : 'playback';
+    try {
+      session.type = mode;
+      if (session.type === mode) return true;
+    } catch (error) { console.warn('Ljudläge', error); }
+    if (!mix.checked) return true; // Allow ordinary media playback on partial implementations.
+    soundStatus.textContent = 'Kunde inte blanda ljud. Avmarkera Spela med annan musik och försök igen.';
+    return false;
+  }
+
+  // Keep play() in the same user gesture. Never silently interrupt other music.
+  function playSound(audio, onFailure) {
+    soundStatus.textContent = '';
+    if (!selectMode()) { onFailure?.(); return; }
+    const source = audio.src;
+    const failed = error => {
+      if (source !== audio.src || error.name === 'AbortError') return;
+      console.warn('Uppspelning', error);
+      onFailure?.();
+      soundStatus.textContent = error.name === 'NotAllowedError'
+        ? 'Uppspelningen blockerades. Tryck på knappen igen.'
+        : mix.checked ? 'Ljudet kunde inte starta. Prova utan annan musik.'
+        : 'Ljudet kunde inte spelas. Ladda om sidan och försök igen.';
+    };
+    try { audio.play()?.catch(failed); } catch (error) { failed(error); }
+  }
+
+  session?.addEventListener?.('statechange', () => {
+    if (session.state !== 'interrupted') return;
+    if (state === 'running') {
+      player.pause();
+      soundStatus.textContent = 'Ljudet avbröts. Tryck på Fortsätt när du är redo.';
+    } else if (!previewer.paused) {
+      previewer.pause();
+      soundStatus.textContent = 'Ljudet avbröts. Tryck på Provlyssna igen.';
     }
-  } catch {}
-  $('mixGroup').hidden = !mixAvailable;
-  $('mix').addEventListener('change', () => {
+  });
+
+  mix.addEventListener('change', () => {
     previewer.pause();
     player.pause();
-    navigator.audioSession.type = $('mix').checked ? 'ambient' : 'playback';
-    store.set('mixMusic', $('mix').checked);
+    soundStatus.textContent = '';
+    if (selectMode()) store.set('mixMusic', mix.checked);
     syncWakeLock();
   });
 
@@ -398,8 +435,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outlin
     }
 
     if (resume) {
-      const p = audio.play();
-      if (p && p.catch) p.catch(() => {
+      playSound(audio, () => {
         audio.removeEventListener('loadedmetadata', seek);
         audio.removeEventListener('error', onError);
         done();
@@ -598,7 +634,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outlin
       });
     } catch {}
     const on = (a, fn) => { try { navigator.mediaSession.setActionHandler(a, fn); } catch {} };
-    on('play', () => player.play().catch(() => {}));
+    on('play', () => playSound(player));
     on('pause', () => player.pause());
     on('stop', stop);
   }
@@ -616,8 +652,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outlin
     state = 'running';
     syncWakeLock();
     setMediaSession();
-    const p = player.play();
-    if (p && p.catch) p.catch(() => {
+    playSound(player, () => {
       state = 'idle';
       cancelAnimationFrame(raf);
       syncWakeLock();
@@ -643,6 +678,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outlin
   }
 
   function stop() {
+    soundStatus.textContent = "";
     state = 'idle';
     syncWakeLock();
     cancelAnimationFrame(raf);
@@ -684,8 +720,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outlin
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = toWavUrl(evs, evs[1].start + R.out.length, audioScale());
     previewer.src = previewUrl;
-    const p = previewer.play();
-    if (p && p.catch) p.catch(() => {});
+    playSound(previewer);
   }
 
   $('times').addEventListener('click', e => {
@@ -723,7 +758,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outlin
   $('test').addEventListener('click', preview);
   $('start').addEventListener('click', () => {
     if (state === 'running') player.pause();
-    else if (state === 'paused') player.play().catch(() => {});
+    else if (state === 'paused') playSound(player);
     else start();
   });
   $('stop').addEventListener('click', stop);
