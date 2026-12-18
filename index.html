@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html data-version="1.4.8" lang="sv">
+<html data-version="1.4.9" lang="sv">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -454,6 +454,63 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outlin
   const cycleLen = () => pattern.in + pattern.out;
   const eventTime = k => Math.floor(k / 2) * cycleLen() + (k % 2 ? pattern.in : 0);
 
+  // Sustain a stable section of the recorded bell. Match waveform phases
+  // across the overlap so the pitch and the original attack stay intact.
+  function sustainBell(src, seconds) {
+    const n = Math.round(SR * seconds), out = new Float32Array(n);
+    const limit = Math.min(n, src.length), block = Math.round(SR * .04);
+    out.set(src.subarray(0, limit));
+    const rms = (start, size) => {
+      let sum = 0;
+      for (let i = start; i < start + size; i++) sum += src[i] * src[i];
+      return Math.sqrt(sum / size);
+    };
+    let peak = 0, attack = 0;
+    for (let i = 0; i + block <= limit; i += block) {
+      const r = rms(i, block);
+      if (r > peak) { peak = r; attack = i; }
+    }
+    if (!peak) return out;
+    // Ignore trailing silence and very low-level room noise.
+    let end = attack + block;
+    while (end + block <= limit && rms(end, block) > peak * .16) end += block;
+    const start = attack + Math.min(7 * block, Math.floor((end - attack) * .32));
+    const size = Math.min(4 * block, Math.floor((end - start) / 4));
+    if (size < SR * .02 || end >= n - block) {
+      const fade = Math.min(limit, 3 * block);
+      for (let i = 0; i < fade; i++) out[limit-1-i] *= i / fade;
+      return out;
+    }
+    const last = Math.min(end - size, start + Math.round(SR * 1.65));
+    const first = start + Math.floor((last - start) * .60);
+    let best = -Infinity, seam = last;
+    for (let j = first; j <= last; j++) {
+      let dot = 0, power = 0;
+      for (let i = 0; i < size; i += 5) {
+        const b = src[j+i];
+        dot += src[start+i] * b;
+        power += b*b;
+      }
+      const score = dot / Math.sqrt(power + 1e-20);
+      if (score > best) { best = score; seam = j; }
+    }
+    const period = seam - start;
+    const ratio = Math.min(1, rms(seam,size) / (rms(start,size) || 1));
+    // Compensate for decay inside each repeat without amplifying the source.
+    const shaped = pos => src[start+pos] * Math.pow(ratio, Math.max(0, 1-pos/period));
+    const loop = new Float32Array(period);
+    for (let i = 0; i < period; i++) {
+      const w = i < size ? .5 - .5*Math.cos(Math.PI*i/size) : 1;
+      loop[i] = w*shaped(i) + (1-w)*src[seam+i];
+    }
+    for (let i = seam; i < n; i++) {
+      const t = (i-seam)/(n-1-seam);
+      const fade = Math.min(1, (n-1-i)/(.35*SR));
+      out[i] = loop[(i-seam)%period] * Math.pow(.16,t) * fade;
+    }
+    return out;
+  }
+
   async function loadBells() {
     const Decoder = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     const decoder = new Decoder(1, 1, SR);
@@ -475,7 +532,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--in); outlin
       const offset = Math.round(seconds * SR);
       for (let i = 0; i < clip.length; i++) ending[offset + i] += clip[i] * gain;
     }
-    R = { in: inhale, out: exhale, end: ending };
+    R = { in: inhale, out: sustainBell(exhale, pattern.out), end: ending };
   }
 
   // ---- Mixing to a WAV file ----
